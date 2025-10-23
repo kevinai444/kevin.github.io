@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.0] - 2024-01-15
+
+### Added
+- **PubMed E-utilities Client**: Complete async client for PubMed API access
+  - AsyncRateLimiter: Token bucket algorithm enforcing ≤3 requests/second
+  - ESearchClient: PMID retrieval with advanced query building
+  - EFetchClient: Batch article metadata fetching (up to 200 PMIDs)
+  - QueryBuilder: Complex queries with boolean operators (AND, OR, NOT) and field selection
+  
+### Features
+
+#### Rate Limiting
+- Token bucket algorithm with configurable rate (default: 3 req/sec)
+- Support for NCBI API key with 10 req/sec rate
+- Automatic request queueing when rate limit reached
+- Built-in statistics tracking (total, allowed, throttled requests)
+- Context manager support for rate-limited operations
+
+#### Query Building
+- Fluent interface for building complex queries
+- Boolean operators: AND, OR, NOT
+- Field-specific searches (Title, Abstract, MeSH Terms, etc.)
+- Query chaining for sophisticated searches
+
+#### Article Metadata Extraction
+- Comprehensive XML parsing of PubMed articles
+- Authors with affiliations
+- Journal information (title, ISO abbreviation, ISSN)
+- Publication details (date, volume, issue, pages)
+- Identifiers (DOI, PMC ID)
+- MeSH terms with major topic indicators
+- Article types and classifications
+- Language and country information
+
+#### Error Handling
+- Automatic retry with exponential backoff
+- HTTP 429 handling with Retry-After header support
+- Configurable timeouts and max retries
+- XML validation and error recovery
+- Comprehensive logging for debugging
+
+### Testing
+- 13 rate limiter tests covering all scenarios
+- 16 PubMed client tests for search and fetch
+- 3 integration tests for complete workflows
+- Mock-based testing for reliable CI/CD
+- 42 total tests passing
+
+### Documentation
+- PUBMED_CLIENT.md: Comprehensive PubMed client guide
+- Updated API.md with PubMed API documentation
+- Updated README.md with PubMed usage examples
+- Added configuration examples for .env
+- Example script: examples/pubmed_example.py
+
+### Dependencies
+- Added aiohttp>=3.9.0 for async HTTP requests
+- Added lxml>=4.9.0 for XML parsing
+- Added pytest-asyncio>=0.21.0 for async testing
+
 ## [1.0.0] - 2024-01-01
 
 ### Added

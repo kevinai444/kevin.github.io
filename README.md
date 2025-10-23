@@ -9,6 +9,7 @@ A comprehensive service for analyzing Chinese research topics using LLM-powered 
 - **Bilingual Translation**: High-quality Chinese-English translation pipeline
 - **Query Generation**: Generate diversified search query variants with synonyms and related terms
 - **Session Storage**: Store intermediate results linked to sessions for downstream modules
+- **PubMed E-utilities Client**: Rate-limited async client for searching and fetching PubMed articles with strict 3 req/sec limit
 
 ## Setup
 
@@ -98,6 +99,39 @@ result = service.analyze_topic(topic, session_id)
 stored_result = session_store.get_session_data(session_id)
 ```
 
+### PubMed Search Example
+
+```python
+import asyncio
+from src.services.pubmed import AsyncRateLimiter, ESearchClient, EFetchClient
+
+async def search_pubmed():
+    # Create rate limiter (3 requests/second)
+    limiter = AsyncRateLimiter(rate=3.0)
+    
+    # Initialize clients
+    esearch = ESearchClient(rate_limiter=limiter, email="your@email.com")
+    efetch = EFetchClient(rate_limiter=limiter, email="your@email.com")
+    
+    # Build complex query
+    builder = esearch.create_query_builder()
+    query = (builder
+        .add_term("deep learning", field="Title")
+        .add_and("medical imaging", field="Abstract")
+        .build())
+    
+    # Search for articles
+    result = await esearch.search(query, retmax=10)
+    print(f"Found {result.count} articles")
+    
+    # Fetch article metadata
+    articles = await efetch.fetch(result.pmids)
+    for article in articles:
+        print(f"{article.title} - {article.journal}")
+
+asyncio.run(search_pubmed())
+```
+
 ## Documentation
 
 - **[QUICKSTART.md](QUICKSTART.md)** - Quick start guide with examples
@@ -133,6 +167,15 @@ Tracks all LLM prompts used during analysis for:
 - Auditing
 - Prompt optimization
 - Quality assurance
+
+### 6. PubMed E-utilities Client
+Async rate-limited client for PubMed API access:
+- **Strict Rate Limiting**: Token bucket algorithm enforcing ≤3 requests/second (configurable)
+- **Query Builder**: Complex queries with boolean operators (AND, OR, NOT) and field selection
+- **Batch Fetching**: Efficient retrieval of up to 200 PMIDs per request
+- **XML Parsing**: Extracts authors, journal, DOI, MeSH terms, article type, and more
+- **Error Handling**: Automatic retry with exponential backoff for 429 errors and timeouts
+- **Comprehensive Logging**: Detailed logging for debugging and monitoring
 
 ## Docker Deployment
 

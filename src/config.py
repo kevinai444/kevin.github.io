@@ -13,6 +13,10 @@ class Config:
     REDIS_DB: int = int(os.getenv("REDIS_DB", "0"))
     SESSION_EXPIRY_SECONDS: int = int(os.getenv("SESSION_EXPIRY_SECONDS", "86400"))
     
+    NCBI_API_KEY: str = os.getenv("NCBI_API_KEY", "")
+    NCBI_EMAIL: str = os.getenv("NCBI_EMAIL", "")
+    PUBMED_RATE_LIMIT: float = float(os.getenv("PUBMED_RATE_LIMIT", "3.0"))
+    
     @classmethod
     def validate(cls) -> bool:
         if not cls.OPENAI_API_KEY:
