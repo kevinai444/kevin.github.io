@@ -414,3 +414,246 @@ store.update_session_status(session_id, "processing")
 result = service.analyze_topic(topic, session_id)
 retrieved = store.get_analysis_result(session_id)
 ```
+
+---
+
+## PubMed E-utilities API
+
+### AsyncRateLimiter
+
+Token bucket rate limiter for strict rate control.
+
+#### Methods
+
+##### `__init__(rate: float = 3.0, burst: Optional[int] = None)`
+
+Initialize the rate limiter.
+
+**Parameters:**
+- `rate` (float): Maximum requests per second (default: 3.0)
+- `burst` (Optional[int]): Maximum burst size (default: same as rate)
+
+**Example:**
+```python
+from src.services.pubmed import AsyncRateLimiter
+
+limiter = AsyncRateLimiter(rate=3.0, burst=5)
+```
+
+##### `async acquire(tokens: int = 1) -> None`
+
+Acquire tokens, blocking if necessary.
+
+**Parameters:**
+- `tokens` (int): Number of tokens to acquire
+
+**Example:**
+```python
+await limiter.acquire()
+await limiter.acquire(tokens=3)
+```
+
+##### `async try_acquire(tokens: int = 1) -> bool`
+
+Try to acquire tokens without blocking.
+
+**Returns:**
+- `bool`: True if tokens were acquired, False otherwise
+
+##### `get_stats() -> RateLimiterStats`
+
+Get statistics about the rate limiter.
+
+**Returns:**
+- `RateLimiterStats`: Statistics including total requests, throttled requests, etc.
+
+---
+
+### ESearchClient
+
+PubMed ESearch client for PMID retrieval.
+
+#### Methods
+
+##### `__init__(rate_limiter, api_key, email, max_retries, timeout)`
+
+Initialize the ESearch client.
+
+**Parameters:**
+- `rate_limiter` (Optional[AsyncRateLimiter]): Rate limiter instance
+- `api_key` (Optional[str]): NCBI API key for higher rate limits
+- `email` (Optional[str]): Contact email (required by NCBI)
+- `max_retries` (int): Maximum retries for failed requests (default: 3)
+- `timeout` (int): Request timeout in seconds (default: 30)
+
+**Example:**
+```python
+from src.services.pubmed import ESearchClient, AsyncRateLimiter
+
+limiter = AsyncRateLimiter(rate=3.0)
+client = ESearchClient(
+    rate_limiter=limiter,
+    email="your@email.com"
+)
+```
+
+##### `create_query_builder() -> QueryBuilder`
+
+Create a new query builder instance.
+
+**Returns:**
+- `QueryBuilder`: Query builder for complex queries
+
+##### `async search(query, retmax, retstart, sort, use_history) -> ESearchResult`
+
+Search PubMed for articles.
+
+**Parameters:**
+- `query` (str): Search query
+- `retmax` (int): Maximum PMIDs to return (default: 20)
+- `retstart` (int): Starting index for pagination (default: 0)
+- `sort` (Optional[str]): Sort order (e.g., 'relevance', 'pub_date')
+- `use_history` (bool): Use NCBI history server (default: False)
+
+**Returns:**
+- `ESearchResult`: Search results with PMIDs and metadata
+
+**Example:**
+```python
+result = await client.search(
+    query="cancer AND therapy",
+    retmax=50,
+    sort="relevance"
+)
+print(f"Found {result.count} articles")
+print(f"PMIDs: {result.pmids}")
+```
+
+---
+
+### EFetchClient
+
+PubMed EFetch client for fetching article metadata.
+
+#### Methods
+
+##### `__init__(rate_limiter, api_key, email, max_retries, timeout)`
+
+Initialize the EFetch client.
+
+**Parameters:**
+- `rate_limiter` (Optional[AsyncRateLimiter]): Rate limiter instance
+- `api_key` (Optional[str]): NCBI API key
+- `email` (Optional[str]): Contact email
+- `max_retries` (int): Maximum retries (default: 3)
+- `timeout` (int): Request timeout in seconds (default: 60)
+
+##### `async fetch(pmids, batch_size) -> List[ArticleMetadata]`
+
+Fetch article metadata for PMIDs.
+
+**Parameters:**
+- `pmids` (List[str]): List of PubMed IDs
+- `batch_size` (Optional[int]): Batch size (default: 200, max: 200)
+
+**Returns:**
+- `List[ArticleMetadata]`: List of article metadata
+
+**Example:**
+```python
+from src.services.pubmed import EFetchClient
+
+client = EFetchClient(email="your@email.com")
+articles = await client.fetch(["12345678", "87654321"])
+
+for article in articles:
+    print(f"Title: {article.title}")
+    print(f"Authors: {[a.last_name for a in article.authors]}")
+    print(f"DOI: {article.doi}")
+    print(f"MeSH: {[m.descriptor_name for m in article.mesh_terms]}")
+```
+
+---
+
+### QueryBuilder
+
+Build complex PubMed queries with boolean operators.
+
+#### Methods
+
+##### `add_term(term: str, field: Optional[str]) -> QueryBuilder`
+
+Add a search term.
+
+**Parameters:**
+- `term` (str): Search term
+- `field` (Optional[str]): Field to search (e.g., "Title", "Abstract")
+
+##### `add_and(term: str, field: Optional[str]) -> QueryBuilder`
+
+Add term with AND operator.
+
+##### `add_or(term: str, field: Optional[str]) -> QueryBuilder`
+
+Add term with OR operator.
+
+##### `add_not(term: str, field: Optional[str]) -> QueryBuilder`
+
+Add term with NOT operator.
+
+##### `build() -> str`
+
+Build the final query string.
+
+**Example:**
+```python
+from src.models.pubmed_models import QueryBuilder
+
+builder = QueryBuilder()
+query = (builder
+    .add_term("deep learning", field="Title")
+    .add_and("medical imaging", field="Abstract")
+    .add_or("radiology", field="MeSH Terms")
+    .add_not("review", field="Publication Type")
+    .build())
+```
+
+---
+
+## Complete PubMed Workflow Example
+
+```python
+import asyncio
+from src.services.pubmed import AsyncRateLimiter, ESearchClient, EFetchClient
+
+async def search_and_fetch():
+    limiter = AsyncRateLimiter(rate=3.0)
+    
+    esearch = ESearchClient(
+        rate_limiter=limiter,
+        email="your@email.com"
+    )
+    
+    efetch = EFetchClient(
+        rate_limiter=limiter,
+        email="your@email.com"
+    )
+    
+    builder = esearch.create_query_builder()
+    query = (builder
+        .add_term("cancer", field="Title")
+        .add_and("treatment")
+        .build())
+    
+    search_result = await esearch.search(query, retmax=10)
+    
+    articles = await efetch.fetch(search_result.pmids)
+    
+    for article in articles:
+        print(f"{article.title} - {article.journal}")
+    
+    stats = limiter.get_stats()
+    print(f"Total requests: {stats.total_requests}")
+
+asyncio.run(search_and_fetch())
+```
